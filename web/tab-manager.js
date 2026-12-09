@@ -1967,7 +1967,7 @@ if (!document.querySelector('link[data-ctm-styles]')) {
     return nativeStrip ? [...nativeStrip.querySelectorAll(TAB_SELECTOR)] : [];
   }
   function tabFilename(node) {
-    return node.querySelector('.workflow-label')?.textContent?.trim() || '';
+    return node.querySelector('.workflow-label')?.textContent || '';
   }
   function tabDirty(node) {
     return !!node.querySelector('[data-testid="workflow-dirty-indicator"]');
@@ -1991,8 +1991,10 @@ if (!document.querySelector('link[data-ctm-styles]')) {
     const store=storeWorkflows(),used=new Set();
     const unique=items=>items.length===1 ? items[0] : null;
     if(store.length && store.length!==nodes.length){detectionMode='unresolved';return nodes.map(()=>null);}
+    const labels = nodes.map(tabFilename);
+    const trimmedLabels = labels.map(label => label.trim());
     let unresolved=false;
-    const result=nodes.map(node=>{
+    const result=nodes.map((node,index)=>{
       const resource=nativeResource(node),legacy=node.getAttribute(LEGACY_PATH_ATTR);
       let wf=resource ? unique(store.filter(w=>w.resource===resource || w.identity===resourceIdentity(resource))) : null;
       if (!wf && legacy) wf=unique(store.filter(w=>w.nativePath===legacy));
@@ -2001,11 +2003,17 @@ if (!document.querySelector('link[data-ctm-styles]')) {
         wf=unique(store.filter(w=>[w.nativePath,w.resource.key].filter(k=>typeof k==='string'&&k).some(key=>
           ids.some(id=>id.endsWith('-trigger-'+key)||id.endsWith('-content-'+key)||id.endsWith('-trigger-'+encodeURIComponent(key))||id.endsWith('-content-'+encodeURIComponent(key))))));
       }
-      if (!wf && !store.length && legacy) wf={path:legacy,nativePath:legacy,identity:null,filename:tabFilename(node)||legacy.split('/').pop(),isModified:tabDirty(node),isPersisted:true};
-      // Last compatibility fallback: an exact, globally unique title, never positional pairing.
-      if (!wf && !legacy && store.length===nodes.length) {
-        const label=tabFilename(node);
-        if (label && nodes.filter(n=>tabFilename(n)===label).length===1) wf=unique(store.filter(w=>w.filename===label));
+      if (!wf && !store.length && legacy) wf={path:legacy,nativePath:legacy,identity:null,filename:trimmedLabels[index]||legacy.split('/').pop(),isModified:tabDirty(node),isPersisted:true};
+      // Prefer the exact title. A trimmed match must also be unique in both lists.
+      const trimmedLabel = trimmedLabels[index];
+      if (!wf && !legacy && store.length === nodes.length && trimmedLabel) {
+        const label = labels[index];
+        if (labels.filter(name => name === label).length === 1) {
+          wf = unique(store.filter(workflow => workflow.filename === label));
+        }
+        if (!wf && trimmedLabels.filter(name => name === trimmedLabel).length === 1) {
+          wf = unique(store.filter(workflow => workflow.filename.trim() === trimmedLabel));
+        }
       }
       if (!wf || used.has(wf.path) || (wf.identity && store.filter(w=>w.identity===wf.identity).length!==1)) {unresolved=true;return null;}
       used.add(wf.path);wf={...wf,isModified:wf.isModified||tabDirty(node)};
